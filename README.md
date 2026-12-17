@@ -2,11 +2,13 @@
 
 Reloj y calendario en tiempo real de un sistema temporal alternativo en el que cada unidad dura π veces más que la convencional (1 día SPA = π días). La época es el año 0000, 1 de enero, 00:00:00 UTC.
 
+Estética de consola ASCII monocromática: negro sobre blanco o blanco sobre negro según el tema del sistema (`prefers-color-scheme`). Tipografía JetBrains Mono desde jsDelivr.
+
 ## Estructura
 
 | Archivo | Qué es |
 |---|---|
-| `index.html` | Página. Carga React 18 desde cdnjs. |
+| `index.html` | Página. Carga React 18 desde cdnjs y JetBrains Mono desde jsDelivr. |
 | `spa-core.js` | Núcleo de cálculo: funciones puras, sin DOM. |
 | `src/app.jsx` | Interfaz React (fuente). |
 | `app.js` | `src/app.jsx` compilado. Es el que carga la página. |

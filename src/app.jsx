@@ -1,74 +1,133 @@
 /* ==========================================================================
- * SPA TERMINAL — interfaz React. Todo el cálculo vive en SPA (core.js).
+ * SPA // CHRONOMETRIC ARRAY — interfaz React.
+ * Todo el cálculo vive en SPA (spa-core.js). Aquí sólo se compone texto.
  * ========================================================================== */
 const { useState, useEffect, useRef, useMemo } = React;
 
 const TZ_AR = 'America/Argentina/Buenos_Aires';
-const W = 52;              // ancho total de cada bloque en caracteres
-const INNER = W - 2;       // sin los bordes
-const PAD = 2;             // margen interno izquierdo
+const W = 52;                // ancho total de cada panel, en caracteres
+const IN = W - 2;            // ancho interior (sin bordes)
+const PAD = 2;               // margen interior
+const TEXT_W = IN - PAD * 2; // ancho útil para contenido
 const TICK_MS = 50;
 const { pad } = SPA;
 
-/* ---------- utilidades de texto ASCII ---------- */
-const fit = (s, n) => (s.length > n ? s.slice(0, n) : s.padEnd(n));
-const leader = (label, value, width = INNER - PAD * 2) =>
-  `${label} ${'.'.repeat(Math.max(3, width - label.length - value.length - 2))} ${value}`;
-const bar = (fraction, width) => {
-  const n = Math.round(Math.min(1, Math.max(0, fraction)) * width);
-  return '#'.repeat(n) + '.'.repeat(width - n);
+/* ---------- texto: una fila es un string o una lista de [texto, clase] ---------- */
+const norm = (row) => (typeof row === 'string' ? [[row, '']] : row);
+const len = (segs) => segs.reduce((n, [t]) => n + t.length, 0);
+const dots = (label, value, cls = '') => [
+  [label, 'dim'], [' ' + '·'.repeat(Math.max(2, TEXT_W - label.length - value.length - 2)) + ' ', 'rule'], [value, cls],
+];
+const meter = (f, width) => {
+  const n = Math.round(Math.min(1, Math.max(0, f)) * width);
+  return '━'.repeat(n) + '┄'.repeat(width - n);
 };
-const groupThousands = (x, decimals) => {
-  const [i, d] = x.toFixed(decimals).split('.');
-  return i.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (d ? '.' + d : '');
+const thousands = (x, d) => {
+  const [i, f] = x.toFixed(d).split('.');
+  return i.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (f ? '.' + f : '');
 };
-const spaTime = (s) => `${pad(s.hours)}:${pad(s.minutes)}:${pad(s.seconds)}.${pad(s.millis, 3)}`;
+const spaClock = (s) => `${pad(s.hours)}:${pad(s.minutes)}:${pad(s.seconds)}.${pad(s.millis, 3)}`;
 
-/* ---------- logotipo ASCII propio ---------- */
-const LOGO = (() => {
-  const cols = [
-    [' ____________', '|__   __  __|', '   | |  | |', '   | |  | |', '   |_|  |_|'],
-    [' ____', '/ ___|', '\\___ \\', ' ___) |', '|____/'],
-    [' ____', '|  _ \\', '| |_) |', '|  __/', '|_|'],
-    ['    _', '   / \\', '  / _ \\', ' / ___ \\', '/_/   \\_\\'],
-  ];
-  const widths = [16, 9, 9, 10];
-  return cols[0].map((_, r) => cols.map((c, i) => c[r].padEnd(widths[i])).join('').trimEnd());
-})();
+/* ---------- dígitos grandes en caracteres de caja (5 filas x 4 columnas) ---------- */
+const DIGITS = {
+  0: ['┌──┐', '│  │', '│  │', '│  │', '└──┘'],
+  1: ['  ╷ ', '  │ ', '  │ ', '  │ ', '  ╵ '],
+  2: ['╶──┐', '   │', '┌──┘', '│   ', '└──╴'],
+  3: ['╶──┐', '   │', ' ──┤', '   │', '╶──┘'],
+  4: ['╷  ╷', '│  │', '└──┤', '   │', '   ╵'],
+  5: ['┌──╴', '│   ', '└──┐', '   │', '╶──┘'],
+  6: ['┌──╴', '│   ', '├──┐', '│  │', '└──┘'],
+  7: ['╶──┐', '   │', '   │', '   │', '   ╵'],
+  8: ['┌──┐', '│  │', '├──┤', '│  │', '└──┘'],
+  9: ['┌──┐', '│  │', '└──┤', '   │', '╶──┘'],
+  ':': [' ', '•', ' ', '•', ' '],
+};
+function bigTime(text, tail) {
+  const rows = ['', '', '', '', ''];
+  [...text].forEach((ch, i) => DIGITS[ch].forEach((g, r) => { rows[r] += (i ? ' ' : '') + g; }));
+  rows[0] += '  ' + tail[0];
+  rows[4] += '  ' + tail[1];
+  return rows;
+}
 
-/* ---------- Bloque delimitado por caracteres ASCII ---------- */
-function Box({ title, rows }) {
-  const hr = '+' + '-'.repeat(INNER) + '+';
-  const titlePad = Math.floor((INNER - title.length) / 2);
+/* ---------- logotipo ---------- */
+const LOGO = [
+  [['╺━━┳━━━━━━┳━━╸    ', 'hi'], ['SISTEMA PI ABSOLUTO', 'hi']],
+  [['   ┃      ┃       ', 'hi'], ['─'.repeat(30), 'rule']],
+  [['   ┃      ┃       ', 'hi'], ['CHRONOMETRIC ARRAY · REV 3.14', 'dim']],
+  [['   ┃      ┃       ', 'hi'], ['ABSOLUTE TIME OBSERVATORY', 'dim']],
+  [['  ━┛      ┗━━     ', 'hi'], ['NODE SET AR-01 / UTC-00', 'dim']],
+];
+
+/* ---------- componentes ---------- */
+function Line({ segs }) {
+  return <div>{segs.map(([t, c], i) => <span key={i} className={c || undefined}>{t}</span>)}</div>;
+}
+
+function Panel({ code, title, right, foot, rows }) {
+  const head = `┌─ ${code} ${title} `;
+  const fill = W - head.length - right.length - 3;
+  const top = [['┌─ ', 'rule'], [code, 'dim'], [' ', ''], [title, 'hi'], [' ' + '─'.repeat(fill) + ' ', 'rule'], [right, 'dim'], [' ─┐', 'rule']];
+  const bottom = [['└' + '─'.repeat(W - foot.length - 5) + ' ', 'rule'], [foot, 'dim'], [' ─┘', 'rule']];
   return (
-    <pre className="box">
-      <div>{hr}</div>
-      <div>|<b>{fit(' '.repeat(titlePad) + title, INNER)}</b>|</div>
-      <div>{hr}</div>
+    <pre className="panel" style={{ order: Number(code) }}>
+      <Line segs={top} />
       {rows.map((row, i) => {
-        const [text, cls] = Array.isArray(row) ? row : [row, ''];
-        return <div key={i}>|<span className={cls}>{fit(' '.repeat(PAD) + text, INNER)}</span>|</div>;
+        const segs = norm(row);
+        const rest = Math.max(0, IN - PAD - len(segs));
+        return <Line key={i} segs={[['│', 'rule'], [' '.repeat(PAD), ''], ...segs, [' '.repeat(rest), ''], ['│', 'rule']]} />;
       })}
-      <div>{hr}</div>
+      <Line segs={bottom} />
     </pre>
   );
 }
 
-/* ---------- Bloques SPA (local / UTC) ---------- */
-function spaRows(s, headLabel, headValue, zone, offsetMs) {
-  const barW = INNER - PAD * 2 - 15;
+/* ---------- anillo cronométrico: 24 horas SPA por vuelta ---------- */
+function ringRows(ar, utc) {
+  const R = 17, C = TEXT_W, cy = 8, cx = Math.floor(C / 2);
+  const ry = 6, rx = ry * (1.32 / 0.6);                 // corrige el aspecto de la celda
+  const g = Array.from({ length: R }, () => Array.from({ length: C }, () => [' ', '']));
+  const put = (a, r, ch, cls) => {
+    const x = Math.round(cx + Math.sin(a) * rx * r), y = Math.round(cy - Math.cos(a) * ry * r);
+    if (y >= 0 && y < R && x >= 0 && x < C) g[y][x] = [ch, cls];
+  };
+  for (let i = 0; i < 360; i++) put((i / 360) * 2 * Math.PI, 1, '·', 'rule');
+  for (let h = 0; h < 24; h++) put((h / 24) * 2 * Math.PI, 1, h % 6 ? '+' : '╋', h % 6 ? 'dim' : 'hi');
+  [0, 6, 12, 18].forEach((h) => {
+    const a = (h / 24) * 2 * Math.PI;
+    const x = Math.round(cx + Math.sin(a) * rx * 1.3) - (h === 18 ? 1 : 0), y = Math.round(cy - Math.cos(a) * ry * 1.3);
+    pad(h).split('').forEach((d, k) => { g[y][x + k] = [d, 'dim']; });
+  });
+  const hand = (f, ch, tip) => {
+    const a = f * 2 * Math.PI;
+    for (let r = 0.16; r < 0.78; r += 0.04) put(a, r, ch, 'hi');
+    put(a, 0.86, tip, 'hi');
+  };
+  hand(utc.fractionOfDay, '·', 'U');
+  hand(ar.fractionOfDay, '•', 'A');
+  put(((ar.seconds + ar.millis / 1000) / 60) * 2 * Math.PI, 1, '◆', 'hi');
+  g[cy][cx] = ['╋', 'hi'];
+  return g.map((row) => row.reduce((segs, [ch, cls]) => {
+    const last = segs[segs.length - 1];
+    if (last && last[1] === cls) last[0] += ch; else segs.push([ch, cls]);
+    return segs;
+  }, []));
+}
+
+/* ---------- panel SPA (local o UTC) ---------- */
+function spaRows(s, zone, shiftMs) {
+  const meterW = TEXT_W - 15;
   return [
     '',
-    [leader(headLabel, headValue), 'hi'],
-    leader('ZONE', zone),
+    ...bigTime(`${pad(s.hours)}:${pad(s.minutes)}:${pad(s.seconds)}`, ['SPA', '.' + pad(s.millis, 3)]).map((r) => [[r, 'big']]),
     '',
-    `YEAR: ${pad(s.year, 6)}`,
-    `DATE: ${s.monthName} ${pad(s.day)}`,
-    [`TIME: ${spaTime(s)}`, 'hi big'],
+    [['YEAR ', 'dim'], [pad(s.year, 6), 'hi'], ['   DATE ', 'dim'], [`${s.monthName} ${pad(s.day)}`, 'hi'],
+      ['   DOY ', 'dim'], [pad(s.dayOfYear, 3), 'hi'], [`/${s.yearLength}`, 'dim']],
+    [['CYCLE ', 'dim'], [meter(s.fractionOfDay, meterW), ''], [' ' + (s.fractionOfDay * 100).toFixed(2).padStart(6) + '%', 'hi']],
     '',
-    `DOY : ${pad(s.dayOfYear, 3)}/${s.yearLength}      LEAP YEAR: ${s.leap ? 'YES' : 'NO'}`,
-    `DAY  [${bar(s.fractionOfDay, barW)}] ${(s.fractionOfDay * 100).toFixed(2).padStart(6)}%`,
-    leader('SHIFT vs SPA-UTC', `${SPA.formatSpaDuration(offsetMs)}`),
+    dots('ZONE', zone),
+    dots('SHIFT vs SPA-UTC', SPA.formatSpaDuration(shiftMs) + ' SPA'),
+    dots('LEAP YEAR', s.leap ? 'YES' : 'NO'),
     '',
   ];
 }
@@ -80,8 +139,7 @@ function App() {
   useEffect(() => {
     // Siempre se recalcula desde Date.now(): nunca se suman segundos al estado previo.
     const id = setInterval(() => {
-      const t = Date.now();
-      const k = ticks.current;
+      const t = Date.now(), k = ticks.current;
       k.interval = t - k.last; k.last = t; k.count++;
       setNow(t);
     }, TICK_MS);
@@ -90,93 +148,106 @@ function App() {
 
   const tests = useMemo(() => runSpaSelfTests(SPA), []);
   const passed = tests.filter((t) => t.pass).length;
+  const allPass = passed === tests.length;
 
-  /* --- cálculo del instante actual --- */
-  const offsetAr = SPA.getTimeZoneOffsetMs(now, TZ_AR);
-  const spaAr = SPA.computeSpa(now, offsetAr);
-  const spaUtc = SPA.computeSpa(now, 0);
-  const conv = new Date(now);
-  const convDate = `${conv.getUTCFullYear()}-${pad(conv.getUTCMonth() + 1)}-${pad(conv.getUTCDate())}`;
-  const convTime = `${pad(conv.getUTCHours())}:${pad(conv.getUTCMinutes())}:${pad(conv.getUTCSeconds())}`;
-  const arLocal = new Date(SPA.utcToLocalMs(now, TZ_AR));
-  const arWall = `${pad(arLocal.getUTCHours())}:${pad(arLocal.getUTCMinutes())}:${pad(arLocal.getUTCSeconds())}`;
-  const spinner = '|/-\\'[Math.floor(now / 200) % 4];
+  /* --- instante actual --- */
+  const offAr = SPA.getTimeZoneOffsetMs(now, TZ_AR);
+  const ar = SPA.computeSpa(now, offAr);
+  const utc = SPA.computeSpa(now, 0);
+  const d = new Date(now);
+  const convDate = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+  const convTime = `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+  const wall = new Date(SPA.utcToLocalMs(now, TZ_AR));
+  const wallTime = `${pad(wall.getUTCHours())}:${pad(wall.getUTCMinutes())}:${pad(wall.getUTCSeconds())}`;
   const k = ticks.current;
   const synced = k.interval < TICK_MS * 4;
+  const spin = '|/-\\'[Math.floor(now / 200) % 4];
 
-  const boxA = spaRows(spaAr, 'SPA LOCAL', `ARGENTINA (${SPA.formatOffset(offsetAr)})`, TZ_AR.toUpperCase(), offsetAr);
-  const boxB = spaRows(spaUtc, 'SPA UNIVERSAL', 'UTC', 'ETC/UTC', 0);
-  const boxC = [
+  const ringPanel = [
     '',
-    [leader('CONVENTIONAL TIME', 'UTC'), 'hi'],
+    ...ringRows(ar, utc),
     '',
-    `DATE: ${convDate}`,
-    [`TIME: ${convTime}`, 'hi big'],
-    'ZONE: UTC+00:00',
-    '',
-    leader('ARGENTINA WALL CLOCK', `${arWall} (${SPA.formatOffset(offsetAr)})`),
-    leader('UNIX MS', String(now)),
-    leader('EPOCH MS', String(SPA.EPOCH_MS)),
+    [['A ', 'hi'], ['• ', 'hi'], ['SPA-AR  ', 'dim'], [spaClock(ar), 'hi'], ['   U ', 'hi'], ['· ', 'hi'], ['SPA-UTC', 'dim']],
+    [['◆ ', 'hi'], ['SECOND SWEEP (AR) · 1 REV = 60 SPA S', 'dim']],
     '',
   ];
-  const boxK = [
+
+  const convPanel = [
     '',
-    leader('PI', Math.PI.toFixed(15)),
-    leader('1 SPA DAY', `${(24 * Math.PI).toFixed(12)} H`),
-    leader('1 SPA HOUR', `${(60 * Math.PI).toFixed(12)} MIN`),
-    leader('1 SPA MINUTE', `${(60 * Math.PI).toFixed(12)} S`),
-    leader('1 SPA SECOND', `${Math.PI.toFixed(15)} S`),
+    [['DATE ', 'dim'], [convDate, 'hi'], ['    TIME ', 'dim'], [convTime, 'hi'], [' UTC', 'dim']],
     '',
-    leader('ELAPSED SINCE EPOCH', 'SPA DAYS'),
-    [`  ${groupThousands(spaUtc.daysElapsed, 9)}`, 'hi'],
-    '',
-    [leader(`SYNC [${spinner}]`, synced ? 'LOCKED' : 'DRIFT'), synced ? 'hi' : 'warn'],
-    leader('SOURCE', 'LOCAL CLOCK / Date.now()'),
-    leader('TICK', `${pad(k.count, 7)} @ ${pad(Math.min(k.interval, 999), 3)} MS`),
-    leader('LAST UPDATE', conv.toISOString()),
+    dots('ZONE', 'UTC+00:00'),
+    dots('ARGENTINA WALL CLOCK', `${wallTime} (${SPA.formatOffset(offAr)})`),
+    dots('UNIX MS', String(now)),
+    dots('EPOCH MS', String(SPA.EPOCH_MS)),
     '',
   ];
-  const boxT = [
+
+  const constPanel = [
     '',
-    ...tests.map((t) => [`[${t.pass ? ' OK ' : 'FAIL'}] ${t.name}`, t.pass ? '' : 'warn']),
+    dots('PI', Math.PI.toFixed(15), 'hi'),
+    dots('1 SPA DAY', `${(24 * Math.PI).toFixed(12)} H`),
+    dots('1 SPA HOUR', `${(60 * Math.PI).toFixed(12)} MIN`),
+    dots('1 SPA MINUTE', `${(60 * Math.PI).toFixed(12)} S`),
+    dots('1 SPA SECOND', `${Math.PI.toFixed(15)} S`),
     '',
-    [leader('RESULT', `${passed}/${tests.length} PASS`), passed === tests.length ? 'hi' : 'warn'],
+    [['ELAPSED SINCE EPOCH', 'dim']],
+    [[thousands(utc.daysElapsed, 9), 'big'], [' SPA DAYS', 'dim']],
+    '',
+    dots(`SYNC [${spin}]`, synced ? 'LOCKED' : 'DRIFT', 'hi'),
+    dots('SOURCE', 'LOCAL CLOCK / Date.now()'),
+    dots('TICK', `${pad(k.count, 7)} @ ${pad(Math.min(k.interval, 999), 3)} MS`),
+    dots('LAST UPDATE', d.toISOString()),
+    '',
+  ];
+
+  const diagPanel = [
+    '',
+    ...tests.map((t) => [[t.pass ? '[ OK ] ' : '[FAIL] ', t.pass ? 'dim' : 'hi'], [t.name, '']]),
+    '',
+    dots('RESULT', `${passed}/${tests.length} PASS`, 'hi'),
     '',
   ];
 
   return (
     <main>
-      <section className="boot">
-        {['> POWER ON SELF TEST ............. OK',
-          '> LOADING CONSTANT PI (IEEE-754 DOUBLE) ..... OK',
-          '> LINKING ABSOLUTE CHRONOMETER .......... OK',
-          `> CALENDAR DIAGNOSTICS ......... ${passed}/${tests.length}`].map((l, i) => (
-          <div key={i} style={{ animationDelay: `${i * 0.18}s` }}>{l}</div>
+      <pre className="boot">
+        {['SPA-BIOS 3.14 · COLD START',
+          'LOAD CONSTANT π (IEEE-754 BINARY64) ......... OK',
+          'LINK ABSOLUTE CHRONOMETER ................... OK',
+          `CALENDAR DIAGNOSTICS ........................ ${passed}/${tests.length}`].map((l, i) => (
+          <div key={i} style={{ animationDelay: `${i * 0.16}s` }}>{l}</div>
         ))}
-      </section>
+      </pre>
 
       <header>
-        <pre className="logo">{LOGO.join('\n')}</pre>
+        <pre className="logo">{LOGO.map((segs, i) => <Line key={i} segs={segs} />)}</pre>
         <pre className="meta">
-          <div>SYSTEM:   <b>PI ABSOLUTE TIMEKEEPING</b></div>
-          <div>CONSTANT: π = 3.141592653589793...</div>
-          <div>EPOCH:    YEAR 0000 / JAN 01 / 00:00:00 UTC</div>
-          <div>STATUS:   <b>OPERATIONAL</b> <span className="pulse">●</span></div>
-          <div className="rule">{'='.repeat(W)}</div>
+          <Line segs={[['SYSTEM:   ', 'dim'], ['PI ABSOLUTE TIMEKEEPING', 'hi']]} />
+          <Line segs={[['CONSTANT: ', 'dim'], ['π = 3.141592653589793...', '']]} />
+          <Line segs={[['EPOCH:    ', 'dim'], ['YEAR 0000 / JAN 01 / 00:00:00 UTC', '']]} />
+          <div><span className="dim">STATUS:   </span><span className="hi">OPERATIONAL</span> <span className="pulse">●</span></div>
         </pre>
       </header>
 
       <div className="grid">
-        <Box title="PI ABSOLUTE SYSTEM // NODE AR-01" rows={boxA} />
-        <Box title="PI ABSOLUTE SYSTEM // NODE UTC-00" rows={boxB} />
-        <Box title="REFERENCE // CONVENTIONAL TIME" rows={boxC} />
-        <Box title="SYSTEM CONSTANTS" rows={boxK} />
-        <Box title="CALENDAR SELF-TEST" rows={boxT} />
+        <div className="col">
+          <Panel code="01" title="SPA LOCAL" right={`ARGENTINA ${SPA.formatOffset(offAr)}`} foot="NODE AR-01"
+            rows={spaRows(ar, TZ_AR.toUpperCase(), offAr)} />
+          <Panel code="03" title="CHRONO-RING" right="24 SPA H / REV" foot="POLAR VIEW" rows={ringPanel} />
+          <Panel code="04" title="REFERENCE" right="GREGORIAN / UTC" foot="CONVENTIONAL" rows={convPanel} />
+        </div>
+        <div className="col">
+          <Panel code="02" title="SPA UNIVERSAL" right="UTC +00:00" foot="NODE UTC-00"
+            rows={spaRows(utc, 'ETC/UTC', 0)} />
+          <Panel code="05" title="SYSTEM CONSTANTS" right="BINARY64" foot={synced ? 'SYNC OK' : 'SYNC LOST'} rows={constPanel} />
+          <Panel code="06" title="DIAGNOSTICS" right={`${passed}/${tests.length}`} foot={allPass ? 'ALL NOMINAL' : 'FAULT'} rows={diagPanel} />
+        </div>
       </div>
 
       <pre className="prompt">
-        <div className="rule">{'-'.repeat(W)}</div>
-        <div>spa@pi-absolute:~$ monitor --live<span className="cursor">█</span></div>
+        <div className="rule">{'─'.repeat(W)}</div>
+        <div><span className="dim">spa@observatory:~$ </span>monitor --live<span className="cursor">█</span></div>
       </pre>
     </main>
   );

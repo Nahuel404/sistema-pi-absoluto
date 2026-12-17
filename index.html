@@ -4,42 +4,40 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sistema Pi Absoluto</title>
-<meta name="claude:search" content="Reloj y calendario en tiempo real del Sistema Pi Absoluto (SPA), un sistema temporal alternativo donde cada unidad dura π veces más que la convencional. Muestra fecha y hora SPA para Argentina y UTC junto a la hora convencional, constantes del sistema y autodiagnóstico. Estética de terminal retro de fósforo verde, estilo consola UNIX de los 80.">
+<meta name="claude:search" content="Reloj y calendario en tiempo real del Sistema Pi Absoluto (SPA), un sistema temporal alternativo donde cada unidad dura π veces más que la convencional. Muestra fecha y hora SPA para Argentina y UTC con dígitos grandes y un anillo cronométrico, la hora convencional, constantes y autodiagnóstico. Consola ASCII monocromática de ciencia ficción, negro sobre blanco o blanco sobre negro según el sistema.">
 <style>
-:root{color-scheme:dark;--bg:#000000;--ink:#00FF66;--dim:#00a845;--warn:#ffcc00}
+@font-face{font-family:"JBM";font-weight:400;font-display:swap;src:url("https://cdn.jsdelivr.net/npm/jetbrains-mono@1.0.6/fonts/webfonts/JetBrainsMono-Regular.woff2") format("woff2")}
+@font-face{font-family:"JBM";font-weight:700;font-display:swap;src:url("https://cdn.jsdelivr.net/npm/jetbrains-mono@1.0.6/fonts/webfonts/JetBrainsMono-Bold.woff2") format("woff2")}
+:root{color-scheme:light;--bg:#ffffff;--ink:#000000;--dim:#7c7c7c;--rule:#b9b9b9}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#000000;--ink:#ffffff;--dim:#8d8d8d;--rule:#4a4a4a}}
+:root[data-theme=light]{color-scheme:light;--bg:#ffffff;--ink:#000000;--dim:#7c7c7c;--rule:#b9b9b9}
+:root[data-theme=dark]{color-scheme:dark;--bg:#000000;--ink:#ffffff;--dim:#8d8d8d;--rule:#4a4a4a}
 *{box-sizing:border-box;min-width:0}
 html,body{background:var(--bg)}
-body{margin:0;color:var(--ink);overflow-x:clip;
-  font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
-  font-size:min(15px,calc((100vw - 20px) / 31.6));line-height:1.35;text-shadow:0 0 3px rgba(0,255,102,.35)}
-::selection{background:var(--ink);color:#000}
+body{margin:0;color:var(--ink);overflow-x:clip;font-family:"JBM",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font-size:min(15px,calc((100vw - 20px) / 31.6));line-height:1.32;font-variant-ligatures:none;-webkit-font-smoothing:antialiased}
+::selection{background:var(--ink);color:var(--bg)}
 pre{margin:0;font:inherit;white-space:pre}
-b{font-weight:700}
-main{max-width:calc(2 * 52ch + 2ch + 20px);margin:0 auto;padding:16px 10px 28px}
-#loading{padding:16px}
-@keyframes blink{50%{opacity:0}}
-@keyframes pulse{50%{opacity:.25}}
-@keyframes boot{from{opacity:0}to{opacity:1}}
+main{max-width:calc(2 * 52ch + 3ch + 20px);margin:0 auto;padding:20px 10px 32px}
+.dim{color:var(--dim)} .rule{color:var(--rule)} .hi{font-weight:700} .big{font-weight:700}
+@keyframes blink{50%{opacity:0}} @keyframes pulse{50%{opacity:.15}} @keyframes boot{to{opacity:1}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-.boot{color:var(--dim);margin-bottom:1.2em;white-space:pre}
-.boot div{opacity:0;animation:boot .25s steps(3) forwards}
-.logo{font-weight:700;margin-bottom:.8em}
-.meta{margin-bottom:1.2em}
-.rule{color:var(--dim)}
-.pulse{animation:pulse 1.6s steps(2) infinite}
-.cursor{animation:blink 1s steps(1) infinite;margin-left:.3ch}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,52ch);justify-content:center;gap:1.4em 2ch}
-.box{color:var(--dim)}
-.box b,.box span{color:var(--ink)}
-.box .hi{font-weight:700}
-.box .big{text-shadow:0 0 6px rgba(0,255,102,.55)}
-.box .warn{color:var(--warn)}
-.prompt{margin-top:1.6em}
 </style>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap">
 </head>
 <body>
-<div id="root"><pre id="loading">&gt; ESTABLISHING LINK TO PI ABSOLUTE CHRONOMETER ...</pre></div>
+<style>
+.boot{color:var(--dim);margin-bottom:1.6em}
+.boot div{opacity:0;animation:boot .2s steps(2) forwards}
+header{display:flex;flex-wrap:wrap;gap:1.2em 4ch;align-items:end;margin-bottom:1.8em}
+.pulse{animation:pulse 1.6s steps(2) infinite}
+.grid{display:flex;flex-direction:column;align-items:center;gap:1.6em}
+.col{display:contents}
+@media (min-width:1000px){.grid{flex-direction:row;align-items:start;justify-content:space-between}.col{display:flex;flex-direction:column;gap:1.6em}}
+.prompt{margin-top:2em}
+.cursor{animation:blink 1s steps(1) infinite;margin-left:.4ch}
+#loading{padding:20px 10px;color:var(--dim)}
+</style>
+<div id="root"><pre id="loading">SPA-BIOS 3.14 · ESTABLISHING LINK ...</pre></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
 <script src="spa-core.js"></script>
