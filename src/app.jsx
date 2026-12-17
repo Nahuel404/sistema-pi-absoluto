@@ -64,15 +64,22 @@ function Line({ segs }) {
   return <div>{segs.map(([t, c], i) => <span key={i} className={c || undefined}>{t}</span>)}</div>;
 }
 
-function Panel({ code, title, right, foot, rows }) {
+function Panel({ code, title, right, foot, rows, order }) {
   const head = `┌─ ${code} ${title} `;
   const fill = W - head.length - right.length - 4;
   const top = [['┌─ ', 'rule'], [code, 'dim'], [' ', ''], [title, 'hi'], [' ' + '─'.repeat(fill) + ' ', 'rule'], [right, 'dim'], [' ─┐', 'rule']];
   const bottom = [['└' + '─'.repeat(W - foot.length - 5) + ' ', 'rule'], [foot, 'dim'], [' ─┘', 'rule']];
   return (
-    <pre className="panel" style={{ order: Number(code) }}>
+    <pre className="panel" style={{ order: order ?? Number(code) }}>
       <Line segs={top} />
       {rows.map((row, i) => {
+        if (row && row.el) {          // fila con controles: { el, w (ancho en caracteres) }
+          return (
+            <div key={i} className={row.cls}>
+              <span className="rule">│</span>{' '.repeat(PAD)}{row.el}{' '.repeat(Math.max(0, IN - PAD - row.w))}<span className="rule">│</span>
+            </div>
+          );
+        }
         const segs = norm(row);
         const rest = Math.max(0, IN - PAD - len(segs));
         return <Line key={i} segs={[['│', 'rule'], [' '.repeat(PAD), ''], ...segs, [' '.repeat(rest), ''], ['│', 'rule']]} />;
@@ -112,6 +119,129 @@ function ringRows(ar, utc) {
     if (last && last[1] === cls) last[0] += ch; else segs.push([ch, cls]);
     return segs;
   }, []));
+}
+
+/* ---------- 07 CONVERTER: línea de comandos con resultado en vivo ---------- */
+const STORE_KEY = 'spa.converter.v1';
+const RESULT_ROWS = 8;
+const HISTORY_ROWS = 4;
+const clip = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
+const loadStore = () => { try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; } };
+
+function useConverter() {
+  const saved = useMemo(loadStore, []);
+  const [input, setInput] = useState(saved.input ?? '');
+  const [history, setHistory] = useState(Array.isArray(saved.history) ? saved.history.slice(0, 20) : []);
+  const [status, setStatus] = useState('READY');
+  const cursor = useRef(-1);
+  useEffect(() => {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ input, history })); } catch { /* sin almacenamiento */ }
+  }, [input, history]);
+  return { input, setInput, history, setHistory, status, setStatus, cursor };
+}
+
+function converterRows(c, now, inputRef) {
+  const result = interpretSpaCommand(c.input, now, TZ_AR);
+  const wall = SPA.wallParts(now, TZ_AR);
+  const nextYear = SPA.computeSpa(now, SPA.getTimeZoneOffsetMs(now, TZ_AR)).year + 1;
+  const presets = [
+    ['DATE→SPA', `${wall.y}-${pad(wall.mo + 1)}-${pad(wall.d)} ${pad(wall.h)}:${pad(wall.mi)}`],
+    ['SPA→DATE', `spa ${nextYear}-01-01`],
+    ['DURATION', '8h'],
+    ['HELP', 'help'],
+  ];
+  const fill = (text) => { c.setInput(text); c.cursor.current = -1; inputRef.current?.focus(); };
+
+  const commit = () => {
+    if (!result || result.kind === 'empty' || result.kind === 'error' || result.kind === 'help') return;
+    const entry = { cmd: c.input.trim(), out: result.copy || '' };
+    c.setHistory((h) => [entry, ...h.filter((e) => e.cmd !== entry.cmd)].slice(0, 20));
+    c.cursor.current = -1;
+  };
+  const onKeyDown = (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); commit(); }
+    else if (e.key === 'Escape') { c.setInput(''); c.cursor.current = -1; }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      if (!c.history.length) return;
+      e.preventDefault();
+      const next = Math.max(-1, Math.min(c.history.length - 1, c.cursor.current + (e.key === 'ArrowUp' ? 1 : -1)));
+      c.cursor.current = next;
+      c.setInput(next < 0 ? '' : c.history[next].cmd);
+    }
+  };
+  const copy = () => {
+    if (!result?.copy) return;
+    commit();
+    const done = (msg) => { c.setStatus(msg); setTimeout(() => c.setStatus('READY'), 1400); };
+    try { navigator.clipboard.writeText(result.copy).then(() => done('COPIED'), () => done('COPY BLOCKED')); }
+    catch { done('COPY BLOCKED'); }
+  };
+
+  /* --- filas --- */
+  const btnRow = {
+    w: presets.reduce((n, [l]) => n + l.length + 2, 0) + (presets.length - 1) * 2,
+    el: presets.map(([label, text], i) => (
+      <React.Fragment key={label}>{i ? '  ' : ''}<button type="button" className="btn" onClick={() => fill(text)}>[{label}]</button></React.Fragment>
+    )),
+  };
+  const inputRow = {
+    w: TEXT_W, cls: 'cmdrow',
+    el: (
+      <>
+        <span className="pm">› </span>
+        <span className="cmdbox" style={{ width: `${TEXT_W - 2}ch` }}>
+          <input ref={inputRef} id="spa-cmd" className="cmd" value={c.input} onKeyDown={onKeyDown}
+            onChange={(e) => { c.setInput(e.target.value); c.cursor.current = -1; }}
+            placeholder="date · spa date · duration · help" aria-label="Converter command"
+            autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="done" />
+        </span>
+      </>
+    ),
+  };
+
+  let out = [];
+  if (result.kind === 'empty') out = [[['TYPE A COMMAND OR PICK A MODE ABOVE', 'dim']], [['PRESS / TO FOCUS · ENTER SAVES · ↑↓ HISTORY', 'dim']]];
+  else if (result.kind === 'error') out = [[['ERR ', 'hi'], [result.error, '']]];
+  else if (result.kind === 'help') out = result.rows.map(([a, b]) => [[a.padEnd(22), 'hi'], [b, 'dim']]);
+  else out = result.rows.map(([a, b], i) => [[a.padEnd(10), 'dim'], [clip(b, TEXT_W - 10), i === 1 ? 'hi' : '']]);
+  while (out.length < RESULT_ROWS) out.push('');
+
+  const copyLabel = '[COPY]';
+  const copyRow = {
+    w: TEXT_W,
+    el: (
+      <>
+        <span className="dim">HISTORY</span>
+        {' '.repeat(TEXT_W - 7 - copyLabel.length)}
+        <button type="button" className="btn" disabled={!result.copy} onClick={copy}>{copyLabel}</button>
+      </>
+    ),
+  };
+  const hist = c.history.slice(0, HISTORY_ROWS).map((h) => {
+    const text = clip(`› ${h.cmd}${h.out ? '  → ' + h.out : ''}`, TEXT_W);
+    return { w: text.length, el: <button type="button" className="btn hist" onClick={() => fill(h.cmd)}>{text}</button> };
+  });
+  if (!hist.length) hist.push([['NO ENTRIES YET', 'dim']]);
+  while (hist.length < HISTORY_ROWS) hist.push('');
+
+  const foot = result.kind === 'error' ? 'INPUT ERROR' : c.status;
+  return { rows: ['', btnRow, '', inputRow, [['┄'.repeat(TEXT_W), 'rule']], ...out, '', copyRow, ...hist, ''], foot };
+}
+
+/* ---------- 08 UPCOMING: próximos hitos SPA (AR) con cuenta regresiva ---------- */
+function upcomingRows(now) {
+  const rows = [''];
+  upcomingSpa(now, TZ_AR).forEach((u, i) => {
+    const left = [[u.label.padEnd(11), 'dim'], [u.what, 'hi']];
+    const right = [['T- ', 'dim'], [SPA.formatDuration(u.ts - now, false), 'hi']];
+    const gap = TEXT_W - len(left) - len(right);
+    const p = SPA.wallParts(u.ts, TZ_AR);
+    if (i) rows.push('');
+    rows.push([...left, [' '.repeat(Math.max(1, gap)), ''], ...right]);
+    rows.push([[' '.repeat(11) + 'AT ', 'dim'], [`${p.y}-${pad(p.mo + 1)}-${pad(p.d)} ${pad(p.h)}:${pad(p.mi)}:${pad(p.s)}`, ''], [' AR', 'dim']]);
+  });
+  rows.push('', [['COUNTDOWN IN CONVENTIONAL TIME', 'dim']], '');
+  return rows;
 }
 
 /* ---------- panel SPA (local o UTC) ---------- */
@@ -195,6 +325,17 @@ function App() {
   const mainRef = useRef(null);
   useEffect(() => startGlitchEngine(mainRef.current), []);
 
+  const converter = useConverter();
+  const inputRef = useRef(null);
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = document.activeElement?.tagName;
+      if (e.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA') { e.preventDefault(); inputRef.current?.focus(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const tests = useMemo(() => runSpaSelfTests(SPA), []);
   const passed = tests.filter((t) => t.pass).length;
   const allPass = passed === tests.length;
@@ -258,6 +399,8 @@ function App() {
     '',
   ];
 
+  const conv = converterRows(converter, now, inputRef);
+
   return (
     <main ref={mainRef}>
       <pre className="boot">
@@ -281,16 +424,18 @@ function App() {
 
       <div className="grid">
         <div className="col">
-          <Panel code="01" title="SPA LOCAL" right={`ARGENTINA ${SPA.formatOffset(offAr)}`} foot="NODE AR-01"
+          <Panel code="01" order={1} title="SPA LOCAL" right={`ARGENTINA ${SPA.formatOffset(offAr)}`} foot="NODE AR-01"
             rows={spaRows(ar, TZ_AR.toUpperCase(), offAr)} />
-          <Panel code="03" title="CHRONO-RING" right="24 SPA H / REV" foot="POLAR VIEW" rows={ringPanel} />
-          <Panel code="04" title="REFERENCE" right="GREGORIAN / UTC" foot="CONVENTIONAL" rows={convPanel} />
+          <Panel code="07" order={3} title="CONVERTER" right="INPUT TZ AR -03:00" foot={conv.foot} rows={conv.rows} />
+          <Panel code="03" order={5} title="CHRONO-RING" right="24 SPA H / REV" foot="POLAR VIEW" rows={ringPanel} />
+          <Panel code="04" order={6} title="REFERENCE" right="GREGORIAN / UTC" foot="CONVENTIONAL" rows={convPanel} />
         </div>
         <div className="col">
-          <Panel code="02" title="SPA UNIVERSAL" right="UTC +00:00" foot="NODE UTC-00"
+          <Panel code="02" order={2} title="SPA UNIVERSAL" right="UTC +00:00" foot="NODE UTC-00"
             rows={spaRows(utc, 'ETC/UTC', 0)} />
-          <Panel code="05" title="SYSTEM CONSTANTS" right="BINARY64" foot={synced ? 'SYNC OK' : 'SYNC LOST'} rows={constPanel} />
-          <Panel code="06" title="DIAGNOSTICS" right={`${passed}/${tests.length}`} foot={allPass ? 'ALL NOMINAL' : 'FAULT'} rows={diagPanel} />
+          <Panel code="08" order={4} title="UPCOMING" right="SPA-AR EPOCHS" foot="T-MINUS" rows={upcomingRows(now)} />
+          <Panel code="05" order={7} title="SYSTEM CONSTANTS" right="BINARY64" foot={synced ? 'SYNC OK' : 'SYNC LOST'} rows={constPanel} />
+          <Panel code="06" order={8} title="DIAGNOSTICS" right={`${passed}/${tests.length}`} foot={allPass ? 'ALL NOMINAL' : 'FAULT'} rows={diagPanel} />
         </div>
       </div>
 

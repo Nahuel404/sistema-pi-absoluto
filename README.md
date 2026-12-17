@@ -4,6 +4,22 @@ Reloj y calendario en tiempo real de un sistema temporal alternativo en el que c
 
 Estética de consola ASCII monocromática: negro sobre blanco o blanco sobre negro según el tema del sistema (`prefers-color-scheme`). Tipografía JetBrains Mono desde jsDelivr.
 
+## Conversor (panel 07)
+
+Escribí en la línea de comandos (atajo: `/`). El resultado se calcula mientras tipeás; Enter lo guarda en el historial, ↑/↓ lo recorre y [COPY] copia el valor principal.
+
+| Entrada | Resultado |
+|---|---|
+| `2026-12-24 21:00` · `24/12/2026 21:00` | Fecha convencional (hora AR) → SPA AR y UTC |
+| `... utc` | Igual, pero la entrada se interpreta en UTC |
+| `21:00` | Hoy a esa hora → SPA |
+| `now` | Instante actual |
+| `spa 646-01-01 07:30` | Fecha SPA → fecha convencional |
+| `8h` · `2h 30m` · `1h30` · `45min` | Duración convencional → SPA (÷ π) |
+| `spa 3h` | Duración SPA → convencional (× π) |
+
+El panel 08 muestra la cuenta regresiva al próximo día, mes y año SPA (hora argentina).
+
 ## Estructura
 
 | Archivo | Qué es |
