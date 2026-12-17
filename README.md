@@ -8,6 +8,7 @@ Estética de consola ASCII monocromática: negro sobre blanco o blanco sobre neg
 
 | Archivo | Qué es |
 |---|---|
+| `favicon.svg` | Favicon π; se invierte en modo oscuro. |
 | `index.html` | Página. Carga React 18 desde cdnjs y JetBrains Mono desde jsDelivr. |
 | `spa-core.js` | Núcleo de cálculo: funciones puras, sin DOM. |
 | `src/app.jsx` | Interfaz React (fuente). |
