@@ -132,6 +132,52 @@ function spaRows(s, zone, shiftMs) {
   ];
 }
 
+/* ---------- motor de fallas: aberración cromática irregular ----------
+ * Intervalos con distribución exponencial (sin ritmo predecible), ráfagas
+ * ocasionales, fallas locales (un panel) o globales y, rara vez, una falla mayor.
+ * Sólo toca variables CSS; se apaga con prefers-reduced-motion o pestaña oculta. */
+function startGlitchEngine(root) {
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const VARS = ['--cax', '--cay', '--jx'];
+  let timer;
+  const set = (el, x, y, j) => {
+    el.style.setProperty('--cax', `${x.toFixed(3)}em`);
+    el.style.setProperty('--cay', `${y.toFixed(3)}em`);
+    el.style.setProperty('--jx', `${j}px`);
+  };
+  const clear = (el) => VARS.forEach((v) => el.style.removeProperty(v));
+
+  function schedule() {
+    const delay = Math.random() < 0.25
+      ? rnd(80, 700)                                  // réplica: falla en ráfaga
+      : 700 - Math.log(1 - Math.random()) * 6000;     // espera exponencial, media ~6,7 s
+    timer = setTimeout(burst, delay);
+  }
+
+  function burst() {
+    if (reduce.matches || document.hidden) return schedule();
+    const panels = root.querySelectorAll('.panel');
+    const major = Math.random() < 0.07;
+    const target = !major && Math.random() < 0.45 && panels.length
+      ? panels[Math.floor(Math.random() * panels.length)] : root;
+    const frames = Math.round(major ? rnd(5, 11) : rnd(1, 5));
+    const amp = major ? rnd(0.3, 0.45) : rnd(0.08, 0.24);
+    let i = 0;
+    (function step() {
+      if (i++ >= frames) { clear(target); return schedule(); }
+      set(target,
+        rnd(-amp, amp),
+        Math.random() < 0.3 ? rnd(-amp / 3, amp / 3) : 0,
+        Math.random() < (major ? 0.6 : 0.12) ? Math.round(rnd(-3, 3)) : 0);
+      timer = setTimeout(step, rnd(22, 95));
+    })();
+  }
+
+  schedule();
+  return () => { clearTimeout(timer); clear(root); root.querySelectorAll('.panel').forEach(clear); };
+}
+
 function App() {
   const [now, setNow] = useState(() => Date.now());
   const ticks = useRef({ count: 0, last: Date.now(), interval: TICK_MS });
@@ -145,6 +191,9 @@ function App() {
     }, TICK_MS);
     return () => clearInterval(id);
   }, []);
+
+  const mainRef = useRef(null);
+  useEffect(() => startGlitchEngine(mainRef.current), []);
 
   const tests = useMemo(() => runSpaSelfTests(SPA), []);
   const passed = tests.filter((t) => t.pass).length;
@@ -210,7 +259,7 @@ function App() {
   ];
 
   return (
-    <main>
+    <main ref={mainRef}>
       <pre className="boot">
         {['SPA-BIOS 3.14 · COLD START',
           'LOAD CONSTANT π (IEEE-754 BINARY64) ......... OK',

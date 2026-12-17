@@ -148,6 +148,51 @@ function spaRows(s, zone, shiftMs) {
   const meterW = TEXT_W - 15;
   return ['', ...bigTime(`${pad(s.hours)}:${pad(s.minutes)}:${pad(s.seconds)}`, ['SPA', '.' + pad(s.millis, 3)]).map(r => [[r, 'big']]), '', [['YEAR ', 'dim'], [pad(s.year, 6), 'hi'], ['   DATE ', 'dim'], [`${s.monthName} ${pad(s.day)}`, 'hi'], ['   DOY ', 'dim'], [pad(s.dayOfYear, 3), 'hi'], [`/${s.yearLength}`, 'dim']], [['CYCLE ', 'dim'], [meter(s.fractionOfDay, meterW), ''], [' ' + (s.fractionOfDay * 100).toFixed(2).padStart(6) + '%', 'hi']], '', dots('ZONE', zone), dots('SHIFT vs SPA-UTC', SPA.formatSpaDuration(shiftMs) + ' SPA'), dots('LEAP YEAR', s.leap ? 'YES' : 'NO'), ''];
 }
+
+/* ---------- motor de fallas: aberración cromática irregular ----------
+ * Intervalos con distribución exponencial (sin ritmo predecible), ráfagas
+ * ocasionales, fallas locales (un panel) o globales y, rara vez, una falla mayor.
+ * Sólo toca variables CSS; se apaga con prefers-reduced-motion o pestaña oculta. */
+function startGlitchEngine(root) {
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const VARS = ['--cax', '--cay', '--jx'];
+  let timer;
+  const set = (el, x, y, j) => {
+    el.style.setProperty('--cax', `${x.toFixed(3)}em`);
+    el.style.setProperty('--cay', `${y.toFixed(3)}em`);
+    el.style.setProperty('--jx', `${j}px`);
+  };
+  const clear = el => VARS.forEach(v => el.style.removeProperty(v));
+  function schedule() {
+    const delay = Math.random() < 0.25 ? rnd(80, 700) // réplica: falla en ráfaga
+    : 700 - Math.log(1 - Math.random()) * 6000; // espera exponencial, media ~6,7 s
+    timer = setTimeout(burst, delay);
+  }
+  function burst() {
+    if (reduce.matches || document.hidden) return schedule();
+    const panels = root.querySelectorAll('.panel');
+    const major = Math.random() < 0.07;
+    const target = !major && Math.random() < 0.45 && panels.length ? panels[Math.floor(Math.random() * panels.length)] : root;
+    const frames = Math.round(major ? rnd(5, 11) : rnd(1, 5));
+    const amp = major ? rnd(0.3, 0.45) : rnd(0.08, 0.24);
+    let i = 0;
+    (function step() {
+      if (i++ >= frames) {
+        clear(target);
+        return schedule();
+      }
+      set(target, rnd(-amp, amp), Math.random() < 0.3 ? rnd(-amp / 3, amp / 3) : 0, Math.random() < (major ? 0.6 : 0.12) ? Math.round(rnd(-3, 3)) : 0);
+      timer = setTimeout(step, rnd(22, 95));
+    })();
+  }
+  schedule();
+  return () => {
+    clearTimeout(timer);
+    clear(root);
+    root.querySelectorAll('.panel').forEach(clear);
+  };
+}
 function App() {
   const [now, setNow] = useState(() => Date.now());
   const ticks = useRef({
@@ -167,6 +212,8 @@ function App() {
     }, TICK_MS);
     return () => clearInterval(id);
   }, []);
+  const mainRef = useRef(null);
+  useEffect(() => startGlitchEngine(mainRef.current), []);
   const tests = useMemo(() => runSpaSelfTests(SPA), []);
   const passed = tests.filter(t => t.pass).length;
   const allPass = passed === tests.length;
@@ -187,7 +234,9 @@ function App() {
   const convPanel = ['', [['DATE ', 'dim'], [convDate, 'hi'], ['    TIME ', 'dim'], [convTime, 'hi'], [' UTC', 'dim']], '', dots('ZONE', 'UTC+00:00'), dots('ARGENTINA WALL CLOCK', `${wallTime} (${SPA.formatOffset(offAr)})`), dots('UNIX MS', String(now)), dots('EPOCH MS', String(SPA.EPOCH_MS)), ''];
   const constPanel = ['', dots('PI', Math.PI.toFixed(15), 'hi'), dots('1 SPA DAY', `${(24 * Math.PI).toFixed(12)} H`), dots('1 SPA HOUR', `${(60 * Math.PI).toFixed(12)} MIN`), dots('1 SPA MINUTE', `${(60 * Math.PI).toFixed(12)} S`), dots('1 SPA SECOND', `${Math.PI.toFixed(15)} S`), '', [['ELAPSED SINCE EPOCH', 'dim']], [[thousands(utc.daysElapsed, 9), 'big'], [' SPA DAYS', 'dim']], '', dots(`SYNC [${spin}]`, synced ? 'LOCKED' : 'DRIFT', 'hi'), dots('SOURCE', 'LOCAL CLOCK / Date.now()'), dots('TICK', `${pad(k.count, 7)} @ ${pad(Math.min(k.interval, 999), 3)} MS`), dots('LAST UPDATE', d.toISOString()), ''];
   const diagPanel = ['', ...tests.map(t => [[t.pass ? '[ OK ] ' : '[FAIL] ', t.pass ? 'dim' : 'hi'], [t.name, '']]), '', dots('RESULT', `${passed}/${tests.length} PASS`, 'hi'), ''];
-  return /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement("pre", {
+  return /*#__PURE__*/React.createElement("main", {
+    ref: mainRef
+  }, /*#__PURE__*/React.createElement("pre", {
     className: "boot"
   }, ['SPA-BIOS 3.14 · COLD START', 'LOAD CONSTANT π (IEEE-754 BINARY64) ......... OK', 'LINK ABSOLUTE CHRONOMETER ................... OK', `CALENDAR DIAGNOSTICS ........................ ${passed}/${tests.length}`].map((l, i) => /*#__PURE__*/React.createElement("div", {
     key: i,
