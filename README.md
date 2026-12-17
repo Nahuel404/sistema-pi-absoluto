@@ -1,0 +1,31 @@
+# Sistema Pi Absoluto (SPA)
+
+Reloj y calendario en tiempo real de un sistema temporal alternativo en el que cada unidad dura π veces más que la convencional (1 día SPA = π días). La época es el año 0000, 1 de enero, 00:00:00 UTC.
+
+## Estructura
+
+| Archivo | Qué es |
+|---|---|
+| `index.html` | Página. Carga React 18 desde cdnjs. |
+| `spa-core.js` | Núcleo de cálculo: funciones puras, sin DOM. |
+| `src/app.jsx` | Interfaz React (fuente). |
+| `app.js` | `src/app.jsx` compilado. Es el que carga la página. |
+| `tests/core.test.js` | Autodiagnóstico del calendario. |
+
+## Desarrollo local
+
+```bash
+python3 -m http.server 8000   # y abrir http://localhost:8000
+node tests/core.test.js       # correr las pruebas
+```
+
+Si editás `src/app.jsx`, volvé a compilarlo:
+
+```bash
+npx --yes -p @babel/cli -p @babel/core -p @babel/preset-react \
+  babel src/app.jsx --presets @babel/preset-react -o app.js
+```
+
+## Deploy en GitHub Pages
+
+Settings › Pages › Source: *Deploy from a branch* › Branch: `main`, carpeta `/ (root)`.
