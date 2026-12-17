@@ -21,6 +21,14 @@ body{margin:0;color:var(--ink);overflow-x:clip;font-family:"JBM",ui-monospace,SF
 pre{margin:0;font:inherit;white-space:pre}
 main{max-width:calc(2 * 52ch + 3ch + 20px);margin:0 auto;padding:20px 10px 32px}
 .dim{color:var(--dim)} .rule{color:var(--rule)} .hi{font-weight:700} .big{font-weight:700}
+@property --cax{syntax:"<length>";inherits:true;initial-value:.05em}
+:root{--car:rgba(255,0,72,.42);--cab:rgba(0,168,255,.45)}
+@media (prefers-color-scheme:dark){:root{--car:rgba(255,40,90,.75);--cab:rgba(0,220,255,.75)}}
+:root[data-theme=light]{--car:rgba(255,0,72,.42);--cab:rgba(0,168,255,.45)}
+:root[data-theme=dark]{--car:rgba(255,40,90,.75);--cab:rgba(0,220,255,.75)}
+main{--cax:.05em;text-shadow:calc(-1 * var(--cax)) 0 var(--car),var(--cax) 0 var(--cab);animation:aberr 9s linear infinite}
+.big{text-shadow:calc(-1.8 * var(--cax)) 0 var(--car),calc(1.8 * var(--cax)) 0 var(--cab)}
+@keyframes aberr{0%,95.4%,100%{--cax:.05em}95.6%{--cax:.2em}96%{--cax:-.12em}96.4%{--cax:.15em}96.8%{--cax:.05em}}
 @keyframes blink{50%{opacity:0}} @keyframes pulse{50%{opacity:.15}} @keyframes boot{to{opacity:1}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
