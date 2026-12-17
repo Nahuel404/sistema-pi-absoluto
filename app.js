@@ -77,7 +77,7 @@ function Panel({
   rows
 }) {
   const head = `┌─ ${code} ${title} `;
-  const fill = W - head.length - right.length - 3;
+  const fill = W - head.length - right.length - 4;
   const top = [['┌─ ', 'rule'], [code, 'dim'], [' ', ''], [title, 'hi'], [' ' + '─'.repeat(fill) + ' ', 'rule'], [right, 'dim'], [' ─┐', 'rule']];
   const bottom = [['└' + '─'.repeat(W - foot.length - 5) + ' ', 'rule'], [foot, 'dim'], [' ─┘', 'rule']];
   return /*#__PURE__*/React.createElement("pre", {
